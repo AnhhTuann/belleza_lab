@@ -5,6 +5,8 @@
 
 ---
 
+Đây là hướng dẫn cho VPS cũ. Xem [triển khai Vercel/Neon](DEPLOY_FREE_CLOUD.md) để vận hành bản hiện tại.
+
 ## Kiến trúc
 
 ```
@@ -84,6 +86,7 @@ AI_MONTHLY_BUDGET_USD=5
 
 ```bash
 docker compose build
+docker compose run --rm app npm run db:setup # Chạy một lần cho database mới
 docker compose up -d
 
 # Kiểm tra containers

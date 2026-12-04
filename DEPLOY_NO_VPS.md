@@ -1,23 +1,7 @@
-# Belleza Lab — Deploy không cần VPS (Render + external PostgreSQL)
+# Render Free dự phòng
 
-> This is a **deployment proposal**, not an active service. Do not migrate a production database without a backup.
+`render.yaml` mô tả một Docker web service Free phục vụ SPA và Express cùng origin. Chỉ sử dụng cấu hình này nếu cần chuyển host và đã được duyệt. Dùng PostgreSQL bên ngoài đã chuẩn bị sẵn. Runtime khởi động bằng `npm start` và chỉ kiểm tra kết nối qua `/healthz`.
 
-## Why one service
+Đặt `DATABASE_URL`, `BETTER_AUTH_SECRET`, `APP_URL`, `BETTER_AUTH_URL` và `GEMINI_API_KEY` riêng trong Render. Hai URL phải trùng origin HTTPS thực tế. Nếu chuyển cùng tên miền và database, dùng secret xác thực hiện có để duy trì các phiên hợp lệ. Với database mới được duyệt, chạy `npm run db:setup` từ môi trường quản trị trước khi triển khai.
 
-The project serves both React/Vite static output and an Express API with Better Auth on the same origin. Keeping them in one Render Docker web service avoids cross-site cookie/CORS issues and preserves `/api/auth/*`, `/api/analyze`, `/api/chat`.
-
-## Setup
-
-1. Create a new managed PostgreSQL database (e.g. Neon). Keep a private backup of the old data, if any, and **do not point at GenshinHub or Vietlabel database**.
-2. In Render, import this repository as a **Blueprint**, using `render.yaml` on `main` after review. Choose Free only if the account supports this plan.
-3. Supply `DATABASE_URL` (SSL connection), `GEMINI_API_KEY`, `BETTER_AUTH_URL`, and `APP_URL` privately. The two URL variables must match the **actual public HTTPS URL** of this deployment. If Render assigns a different hostname, update before using auth.
-4. The Blueprint generates a random `BETTER_AUTH_SECRET`. Retain it across redeploys; rotating it signs users out.
-5. First startup runs `npm run db:migrate:auth` in the existing project start script. **Review and back up** the target DB before starting.
-6. Verify `GET /healthz`, signup/login, auth cookies, AI budget, analyze and chat. Configure the custom domain `belleza.anhhtuann.eu.org` inside Render before setting the provider-specified DNS record.
-
-## Operational caveats
-
-- Render Free sleeps after inactivity and can restart; first request may be slow. Not ideal for production UX.
-- Filesystem is ephemeral. User data and authentication should be in external DB, not local uploads.
-- Gemini API may incur separate usage charges; a Render Free plan does not cover Gemini costs.
-- The site is not live just because this file exists; import and secrets require the account owner.
+Free web service có thể ngủ khi không có request và filesystem là tạm thời. Kiểm tra hạn mức tài khoản Render trước khi dùng. Hạn mức Gemini và chi phí Google tách riêng khỏi Render.

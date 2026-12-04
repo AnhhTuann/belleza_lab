@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
     env.APP_URL || env.BETTER_AUTH_URL || "http://localhost:3000";
 
   return {
-    base: "./",
+    base: "/",
     plugins: [react()],
     resolve: {
       alias: {

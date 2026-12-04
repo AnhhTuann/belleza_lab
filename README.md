@@ -4,6 +4,8 @@
 
 Giao diện hỗ trợ tiếng Việt và English. Ngôn ngữ ban đầu dựa trên cài đặt trình duyệt; lựa chọn được lưu trên thiết bị và áp dụng cho phản hồi AI mới.
 
+Triển khai chính dùng [Vercel và Neon](DEPLOY_FREE_CLOUD.md). [Render Free](DEPLOY_NO_VPS.md) là phương án dự phòng.
+
 ## Chạy bằng Docker Compose
 
 Cần Docker Engine và Docker Compose.
@@ -21,6 +23,7 @@ Cần Docker Engine và Docker Compose.
 2. Khởi động ứng dụng và PostgreSQL:
 
    ```bash
+   docker compose run --build --rm app npm run db:setup # Chạy một lần cho database mới
    docker compose up -d --build
    docker compose ps
    ```
@@ -35,7 +38,7 @@ Cần Docker Engine và Docker Compose.
 - Mở cổng ứng dụng cần thiết qua reverse proxy; không công khai trực tiếp cổng PostgreSQL. Kiểm tra `/healthz` sau khi deploy.
 - Cấu hình sao lưu PostgreSQL định kỳ và kiểm tra khả năng khôi phục trước khi sử dụng thật.
 
-Docker Compose tự chờ PostgreSQL sẵn sàng; lệnh `npm start` chạy migration Better Auth trước khi khởi động API. Bảng theo dõi hạn mức được tạo khi server khởi động.
+Docker Compose chờ PostgreSQL sẵn sàng. `npm start` chỉ khởi động API. `npm run db:setup` cấp schema Better Auth và bảng hạn mức cho database mới.
 
 ## Phát triển local
 
@@ -45,6 +48,7 @@ Cần Node.js 22+ và PostgreSQL đang chạy:
 npm ci
 cp .env.example .env
 # Chỉnh DATABASE_URL trỏ tới PostgreSQL local và điền các giá trị secrets/API key.
+npm run db:setup # Chạy một lần cho database local mới
 npm run dev
 ```
 
@@ -57,4 +61,4 @@ Vite chạy giao diện trên `http://localhost:3000` và proxy `/api` tới Exp
 - Ngưỡng tiền là ước tính dựa trên số token API báo về và mức giá cấu hình; đây **không phải** billing cap của Google. Nó chỉ tính các yêu cầu qua server này, không tính API key bị dùng ở nơi khác. Hãy bật cảnh báo và theo dõi chi phí trong Google AI Studio/Google Cloud.
 - Email/password hoạt động ngay sau khi đăng ký; nếu mở công khai, nên bổ sung xác minh email/SMTP và bảo vệ đăng ký để hạn chế tài khoản giả.
 
-Ứng dụng dùng PostgreSQL tự host qua Docker Compose; không cần Neon.
+Docker Compose dùng PostgreSQL cục bộ. Vercel dùng Neon.

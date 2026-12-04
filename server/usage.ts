@@ -39,6 +39,7 @@ export interface UsageReservation {
   userId: string;
   kind: UsageKind;
   amountUsd: number;
+  monthStart: string;
 }
 
 export class UsageLimitError extends Error {
@@ -131,13 +132,14 @@ export async function reserveUsage(
     const monthly = await client.query<{
       estimated_spend_usd: string;
       reserved_usd: string;
+      month_start: string;
     }>(
-      `SELECT estimated_spend_usd, reserved_usd
+      `SELECT estimated_spend_usd, reserved_usd, month_start::text
        FROM ai_usage_monthly
        WHERE month_start = date_trunc('month', CURRENT_DATE)::date
        FOR UPDATE`,
     );
-    const { estimated_spend_usd, reserved_usd } = monthly.rows[0];
+    const { estimated_spend_usd, reserved_usd, month_start } = monthly.rows[0];
     if (
       Number(estimated_spend_usd) +
         Number(reserved_usd) +
@@ -158,7 +160,7 @@ export async function reserveUsage(
     await client.query("COMMIT");
     transactionOpen = false;
 
-    return { userId, kind, amountUsd: reservedUsd };
+    return { userId, kind, amountUsd: reservedUsd, monthStart: month_start };
   } catch (error) {
     if (transactionOpen) {
       await client.query("ROLLBACK");
@@ -183,7 +185,7 @@ export async function settleUsage(
     `UPDATE ai_usage_monthly
      SET reserved_usd = GREATEST(0, reserved_usd - $1),
          estimated_spend_usd = estimated_spend_usd + $2
-     WHERE month_start = date_trunc('month', CURRENT_DATE)::date`,
-    [reservation.amountUsd, settledUsd],
+     WHERE month_start = $3::date`,
+    [reservation.amountUsd, settledUsd, reservation.monthStart],
   );
 }

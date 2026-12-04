@@ -1,51 +1,22 @@
-# Belleza Lab — Vercel + Neon Free (preview, no VPS)
+# Belleza Lab trên Vercel và Neon
 
-## Architecture
+Vercel phục vụ SPA React/Vite và Express Function cùng origin. PostgreSQL nằm trong dự án Neon `belleza-lab`, database `belleza`. Render là phương án dự phòng được mô tả trong [DEPLOY_NO_VPS.md](DEPLOY_NO_VPS.md).
 
-- Vite/React SPA with same-origin Express API on Vercel Functions (`api/index.ts`).
-- Better Auth email/password and sessions use a dedicated Neon PostgreSQL project `belleza-lab`, database `belleza`.
-- The API never exposes `DATABASE_URL`, `BETTER_AUTH_SECRET`, or `GEMINI_API_KEY` to client-side Vite variables.
-- Image analysis and chat use the Gemini API server-side. It will not work without the user's Google AI Studio API key and provider quota.
-- Per-user limits are 3 image analyses/day and 10 chats/day. The internal monthly budget is an estimate only, **not** a Google billing cap.
+## Cấu hình môi trường
 
-## Completed staging steps
+- `DATABASE_URL` dùng URL PostgreSQL pooled có TLS, trỏ đúng database `belleza`.
+- `BETTER_AUTH_SECRET` là secret ổn định dài ít nhất 32 ký tự. Giữ secret hiện có khi cần duy trì phiên đăng nhập.
+- `APP_URL` và `BETTER_AUTH_URL` dùng origin HTTPS chính xác. Với tên miền chính thức, đặt cả hai thành `https://bellezalab.duckdns.org`.
+- `BETTER_AUTH_TRUSTED_ORIGINS` liệt kê các origin HTTPS bổ sung đã duyệt, phân cách bằng dấu phẩy. Chỉ thêm hostname kiểm tra trong thời gian cần thiết.
+- `DB_POOL_SIZE=2` giới hạn số kết nối mỗi Function instance.
+- `GEMINI_API_KEY` là biến server. Xác nhận project Google sử dụng Free Tier trước khi bật Gemini.
+- `AI_MONTHLY_BUDGET_USD` kiểm soát chi phí ước tính trong ứng dụng. Hạn mức mỗi tài khoản là 3 lần phân tích và 10 tin nhắn chat mỗi ngày. Google áp dụng hạn mức và tính phí riêng.
 
-- Prepared Vercel project `belleza-lab` and preview branch `deploy/vercel-fullstack-free-20261123`.
-- Database and Better Auth secrets configured privately in Vercel Preview environment using an existing connected Neon project; not committed to Git.
-- Original database was empty. Official Better Auth programmatic migration created `user`, `session`, `account`, `verification` tables, plus `ai_usage_daily`, `ai_usage_monthly` tables.
-- `GET /api/health` returned `200 { "ok": true, "database": "connected" }` from the protected preview URL.
-- `GET /api/auth/get-session` returned `200 null` when unauthenticated.
-- `BELLEZA_SCHEMA_BOOTSTRAP` was switched off after schema creation. It must remain off for normal operation.
+`vercel.json` dùng `npm ci --include=dev` để cài Vite ngay cả khi `NODE_ENV=production`. Runtime không chạy DDL. Nếu cần cấp schema cho một database mới đã được duyệt, chạy `npm run db:setup` bên ngoài runtime bằng thông tin kết nối của database đó. Database hiện có đã có các bảng Better Auth và AI. Biến `BELLEZA_SCHEMA_BOOTSTRAP` không còn được đọc.
 
-## Environment variables — set in the correct Vercel target
+## Chuyển tên miền sang production
 
-Required:
-- `DATABASE_URL` — Neon pooled PostgreSQL connection string
-- `BETTER_AUTH_SECRET` — unpredictable >=32 characters, stable after deployment
-- `APP_URL` — exact canonical HTTPS origin without a trailing slash
-- `BETTER_AUTH_URL` — same canonical HTTPS origin
-- `BETTER_AUTH_TRUSTED_ORIGINS` — list of any additional approved HTTPS origins
-
-Recommended:
-- `DB_POOL_SIZE=2`
-- `AI_MONTHLY_BUDGET_USD` — small positive amount (staging configured at 0.10)
-- `GEMINI_API_KEY` — secret, only if the owner opts into Google AI's pricing and quotas
-
-The repository's Vite build tool lives in `devDependencies`, so the Vercel project must use `npm ci --include=dev` during builds when `NODE_ENV=production`.
-
-## Validation before production switch
-
-1. API health status 200; database connected.
-2. Sign up with a test email, then log in/log out and verify session cookie. Test on the actual configured `APP_URL` origin.
-3. Check /api/analyze and /api/chat with a valid Gemini key, quotas and budget; do not assume cost is always zero.
-4. Verify same-origin authentication (cookies, CORS, trustedOrigins) and mobile UI.
-5. Configure the **production** environment separately before deploying the protected feature branch to production. Existing production `main` remains unchanged.
-6. After production functions are validated, attach `bellezalab.duckdns.org` as a custom domain. Update only the `bellezalab` DuckDNS record to Vercel's domain-specific DNS instructions and verify HTTPS. Do not touch `anhhtuann.duckdns.org` or `vietlabel.duckdns.org`.
-
-## Free plan caveats
-
-- Vercel Hobby is for personal, non-commercial use. Commercial Belleza Lab activity requires eligible paid hosting or another compliant host.
-- Vercel Functions have invocation, compute, runtime and bandwidth quotas. Persistent Node processes and on-server file storage are unsupported.
-- Neon Free is limited by project storage and compute hours.
-- Gemini API has separate quotas and potential costs; the internal budget estimator cannot stop charges outside this app.
-- This preview is **not** production until registration, login, analysis, chat and domain checks have passed.
+1. Trong Vercel, kiểm tra Git Production Branch là `main` và cấu hình Production theo danh sách trên, giữ nguyên secret đang dùng cho phiên đăng nhập trên tên miền hiện tại.
+2. Sau khi được duyệt triển khai, xác nhận deployment Production đúng SHA của `main` và được xây dựng với bộ biến Production. Dùng hostname kiểm tra được tin cậy để kiểm tra `/api/health`, favicon, SPA refresh, đăng ký, đăng nhập, đăng xuất, phiên và quyền truy cập API. Dùng PostgreSQL cô lập và Gemini giả lập để kiểm tra luồng AI và hạn mức.
+3. Trong Settings → Domains → `bellezalab.duckdns.org`, đổi môi trường gắn tên miền từ nhánh Preview `deploy/vercel-fullstack-free-20261123` sang Production. Giữ DNS hiện tại nếu Vercel vẫn xác thực được bản ghi.
+4. Kiểm tra HTTPS, canonical URL, tài nguyên tĩnh, API health và phiên trên tên miền thật. Nếu có lỗi, gắn tên miền lại với nhánh Preview cũ và kiểm tra lại HTTPS cùng API. Giữ deployment cũ trong thời gian xác minh.

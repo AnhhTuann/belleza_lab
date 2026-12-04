@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { analyzeArt, chatWithBelle } from "./gemini.js";
-import { auth } from "./auth.js";
-import { initializeUsageSchema, pool } from "./db.js";
+import { auth, trustedOrigins } from "./auth.js";
+import { pool } from "./db.js";
 import {
   MonthlyBudgetError,
   reserveUsage,
@@ -85,6 +85,17 @@ function validateLanguage(value: unknown): Language {
   throw new ApiError("invalidLanguage", 400);
 }
 
+app.use("/api", (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const origin = req.get("origin");
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && origin && !trustedOrigins.includes(origin)) {
+    res.status(403).json({ error: "Untrusted origin." });
+    return;
+  }
+  next();
+});
+
+const authHandler = toNodeHandler(auth);
 app.all(
   "/api/auth/*",
   rateLimit({
@@ -92,14 +103,18 @@ app.all(
     limit: 40,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-    // Express does not parse the RFC 7239 Forwarded header. Use Express\u0027s
-    // trusted-proxy IP and normalize IPv6 networks for safe rate limiting.
+    // Normalize IPv6 networks using the client IP resolved by Express.
     keyGenerator: (req) => ipKeyGenerator(req.ip || req.socket.remoteAddress || "unknown"),
   }),
-  toNodeHandler(auth),
+  express.json({ limit: "32kb", inflate: false }),
+  express.urlencoded({ extended: false, limit: "32kb", inflate: false }),
+  (req, res, next) => {
+    req.headers["x-belleza-client-ip"] = req.ip || req.socket.remoteAddress || "";
+    void authHandler(req, res).catch(next);
+  },
 );
 
-app.use(express.json({ limit: "2mb" }));
+app.use("/api", express.json({ limit: "2mb", inflate: false }));
 
 app.get("/healthz", async (_req, res, next) => {
   try {
@@ -142,6 +157,7 @@ function validateImage(base64Image: unknown, mimeType: unknown) {
     typeof base64Image !== "string" ||
     base64Image.length === 0 ||
     base64Image.length > MAX_IMAGE_BASE64_LENGTH ||
+    base64Image.length % 4 !== 0 ||
     !/^[A-Za-z0-9+/]+={0,2}$/.test(base64Image)
   ) {
     throw new ApiError("invalidImage", 400);
@@ -153,6 +169,14 @@ function validateImage(base64Image: unknown, mimeType: unknown) {
   ) {
     throw new ApiError("unsupportedImage", 400);
   }
+
+  const bytes = Buffer.from(base64Image, "base64");
+  const validSignature = mimeType === "image/jpeg"
+    ? bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+    : mimeType === "image/png"
+      ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      : bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+  if (!validSignature) throw new ApiError("invalidImage", 400);
 }
 
 function errorResponse(error: unknown, language: Language = "vi") {
@@ -185,7 +209,7 @@ function errorResponse(error: unknown, language: Language = "vi") {
     };
   }
 
-  console.error("[api]", error);
+  console.error("[api] Request failed", { name: error instanceof Error ? error.name : "Unknown", status: typeof providerError?.status === "number" ? providerError.status : undefined });
   return {
     statusCode: 500,
     message: errorMessages[language].serviceUnavailable,
@@ -199,14 +223,13 @@ async function runWithBudget<T>(
   generate: () => Promise<{ result: T; usage: { inputTokens: number; outputTokens: number } }>,
 ) {
   const reservation = await reserveUsage(pool, userId, kind, maxOutputTokens);
-  try {
-    const response = await generate();
-    await settleUsage(pool, reservation, response.usage);
-    return response.result;
-  } catch (error) {
-    await settleUsage(pool, reservation, { inputTokens: 0, outputTokens: 0 });
+  const response = await generate().catch(async (error: unknown) => {
+    // Usage may still be billable if the provider processed the request.
+    await settleUsage(pool, reservation);
     throw error;
-  }
+  });
+  await settleUsage(pool, reservation, response.usage);
+  return response.result;
 }
 
 app.post("/api/analyze", async (req, res) => {
@@ -267,6 +290,7 @@ app.post("/api/chat", async (req, res) => {
     if (
       !analysisResult ||
       typeof analysisResult !== "object" ||
+      Array.isArray(analysisResult) ||
       JSON.stringify(analysisResult).length > MAX_ANALYSIS_JSON_LENGTH
     ) {
       throw new ApiError("invalidAnalysis", 400);
@@ -315,12 +339,16 @@ app.get("*", (_req, res) => {
 });
 
 app.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const status = (error as { status?: number })?.status;
+  if (status === 400 || status === 413 || status === 415) {
+    res.status(status).json({ error: "Invalid request body." });
+    return;
+  }
   const response = errorResponse(error, requestLanguage(req.body?.language));
   res.status(response.statusCode).json({ error: response.message });
 });
 
-async function start() {
-  await initializeUsageSchema();
+function start() {
   app.listen(PORT, () => {
     console.log(`Belleza Lab server listening on port ${PORT}`);
   });
@@ -329,8 +357,5 @@ async function start() {
 // Do not open a TCP port when imported by Vercel Functions.
 // The usage tables are provisioned separately with a reviewed migration.
 if (process.env.VERCEL !== "1") {
-  start().catch((error) => {
-    console.error("Could not start Belleza Lab server.", error);
-    process.exitCode = 1;
-  });
+  start();
 }

@@ -19,17 +19,28 @@ const localDevelopmentOrigins =
     : [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
-      "http://127.0.0.1:3001",
+        "http://127.0.0.1:3001",
         "http://localhost:4173",
         "http://127.0.0.1:4173",
       ];
 
+const baseURL = process.env.BETTER_AUTH_URL ?? appUrl;
+export const trustedOrigins = [...new Set([
+  appUrl,
+  baseURL,
+  ...additionalTrustedOrigins,
+  ...localDevelopmentOrigins,
+])];
+
 export const auth = betterAuth({
   appName: "Belleza Lab",
-  baseURL: process.env.BETTER_AUTH_URL ?? appUrl,
+  baseURL,
   secret,
   database: pool,
-  trustedOrigins: [...new Set([appUrl, ...additionalTrustedOrigins, ...localDevelopmentOrigins])],
+  trustedOrigins,
+  advanced: {
+    ipAddress: { ipAddressHeaders: ["x-belleza-client-ip"] },
+  },
   emailAndPassword: {
     enabled: true,
   },

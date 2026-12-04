@@ -11,7 +11,7 @@ Chào mừng bạn đến với **Belleza Lab**, một ứng dụng phân tích 
 │   ├── components/            # Các Components bóc tách (UI, Layout, Chat, Palette...)
 │   ├── hooks/                 # Custom Hooks quản lý trạng thái (useAppTheme, useArtAnalyzer, userBelleChat)
 │   ├── services/
-│   │   └── geminiService.ts   # Logic kết nối với Google Gemini API
+│   │   └── geminiService.ts   # Gọi API Belleza Lab cùng origin
 │   ├── theme/
 │   │   └── index.ts           # Hệ thống cấu hình màu sắc (DARK / LIGHT objects)
 │   ├── App.tsx                # Component gốc dùng để kết nối các Layout
@@ -55,9 +55,9 @@ Chào mừng bạn đến với **Belleza Lab**, một ứng dụng phân tích 
   - `BelleChatBox`: Giao diện chatbot tự động auto-scroll nhẹ nhàng với bóng viền glassmorphism.
   - `ArtLoader`: Animation hạt sáng, quang cầu lúc chờ API phản hồi.
 
-### 📂 `src/services/geminiService.ts` (Bộ não AI)
+### 📂 `src/services/geminiService.ts` và `server/gemini.ts`
 
-File này chịu trách nhiệm giao tiếp với "Belle":
+Frontend gọi `/api/analyze` và `/api/chat` bằng phiên Better Auth. Express xác thực dữ liệu, ghi hạn mức qua PostgreSQL và gọi Gemini từ `server/gemini.ts`.
 
 - **`analyzeArt`:** Hàm chính gửi ảnh và prompt sang Gemini. Nó có 2 chế độ:
   - _Chế độ Hoàn thiện:_ Nhận xét về bố cục, màu sắc và sự hài hòa.
@@ -117,7 +117,7 @@ Dưới đây là các tính năng cốt lõi giúp Belleza Lab trở thành ng�
 ## 5. Cách thức hoạt động của các Luồng chính (System Workflow)
 
 1.  **Phân tích Ảnh (Art Analysis):**
-    - Người dùng chọn ảnh -> `App.tsx` nén ảnh -> `geminiService.ts` gửi ảnh + prompt -> Gemini trả về JSON -> `App.tsx` hiển thị bảng màu và nhận xét.
+    - Người dùng chọn ảnh -> `App.tsx` nén ảnh -> frontend gửi ảnh tới Express -> Express gửi ảnh và prompt tới Gemini -> Gemini trả về JSON -> `App.tsx` hiển thị bảng màu và nhận xét.
 2.  **Chế độ Phác thảo (Sketch Mode):**
     - Khi bật "Đây là tranh phác thảo", AI sẽ không tìm lỗi màu mà sẽ đóng vai trò là người tư vấn, đề xuất 6 màu phù hợp với tâm trạng của nét vẽ.
 3.  **Lưu Thẻ Màu (Palette Card):**
